@@ -1,0 +1,557 @@
+import { useState, useEffect, useRef, useCallback } from “react”;
+
+const DAYS_FR = [“Lundi”, “Mardi”, “Mercredi”, “Jeudi”, “Vendredi”, “Samedi”, “Dimanche”];
+const DAY_SHORT = [“LUN”, “MAR”, “MER”, “JEU”, “VEN”, “SAM”, “DIM”];
+
+const SAMPLE_PROGRAM = {
+Lundi: {
+title: “Bas du corps A — Quads / Fessiers”,
+exercises: [
+{ name: “Back Squat ou Goblet Squat (+ Pause-Série dernière série)”, sets: 4, reps: “8-10”, rest: 120, done: false },
+{ name: “SuperSet — Fentes alternées haltères”, sets: 3, reps: “20 pas”, rest: 0, done: false },
+{ name: “SuperSet — Sissy Squat (sans repos)”, sets: 3, reps: “12”, rest: 90, done: false },
+{ name: “Step-up sur banc (mains sur hanches)”, sets: 3, reps: “12 / jambe”, rest: 90, done: false },
+{ name: “Mollets debout sur marche (+ Drop Set)”, sets: 4, reps: “15”, rest: 90, done: false },
+],
+},
+Mardi: {
+title: “Épaules & Rappel Triceps”,
+exercises: [
+{ name: “Élévations latérales haltères (6-10kg)”, sets: 4, reps: “15”, rest: 60, done: false },
+{ name: “Oiseau sur banc incliné (4-8kg)”, sets: 3, reps: “12-15”, rest: 60, done: false },
+{ name: “Tirage menton poulie basse prise large”, sets: 3, reps: “12”, rest: 75, done: false },
+{ name: “Gainage Planche”, sets: 3, reps: “60 sec”, rest: 60, done: false },
+],
+},
+Mercredi: {
+title: “Haut du corps A — Dos complet”,
+exercises: [
+{ name: “Tirage Vertical (45-55kg) + Triple Drop Set fin”, sets: 4, reps: “10-12”, rest: 90, done: false },
+{ name: “SuperSet — Rowing haltère (16-20kg)”, sets: 3, reps: “12”, rest: 0, done: false },
+{ name: “SuperSet — Pull-over haltère”, sets: 3, reps: “12”, rest: 90, done: false },
+{ name: “Rowing unilatéral (20-24kg)”, sets: 3, reps: “10”, rest: 90, done: false },
+{ name: “Face Pull poulie”, sets: 4, reps: “15”, rest: 90, done: false },
+],
+},
+Jeudi: {
+title: “Bas du corps B — Ischios / Fessiers”,
+exercises: [
+{ name: “SDT Roumain — excentrique lent (22-26kg)”, sets: 4, reps: “10-12”, rest: 120, done: false },
+{ name: “SuperSet — Leg Curl”, sets: 3, reps: “12”, rest: 0, done: false },
+{ name: “SuperSet — Hip Thrust (20-30kg)”, sets: 3, reps: “12”, rest: 75, done: false },
+{ name: “Good Mornings (12-16kg)”, sets: 3, reps: “15”, rest: 75, done: false },
+{ name: “Mollets assis (16-20kg)”, sets: 3, reps: “20”, rest: 75, done: false },
+],
+},
+Vendredi: {
+title: “Haut du corps B — Biceps, Épaules & Core”,
+exercises: [
+{ name: “Curl Biceps (12-14kg) + Double Drop Set fin”, sets: 4, reps: “10”, rest: 75, done: false },
+{ name: “Élévations latérales rappel (6-8kg)”, sets: 3, reps: “15”, rest: 75, done: false },
+{ name: “SuperSet — Curl Marteau (14-16kg)”, sets: 3, reps: “12”, rest: 0, done: false },
+{ name: “SuperSet — Shrugs (14-16kg)”, sets: 3, reps: “15”, rest: 75, done: false },
+{ name: “Tirage poitrine prise serrée (40-50kg)”, sets: 3, reps: “12”, rest: 75, done: false },
+{ name: “Circuit Core — 3 tours”, sets: 3, reps: “1 tour”, rest: 60, done: false },
+],
+},
+Samedi: {
+title: “Épaules Volume & Bras”,
+exercises: [
+{ name: “Développé Épaules Haltères assis (14-18kg)”, sets: 4, reps: “10-12”, rest: 90, done: false },
+{ name: “Élévations latérales poulie basse derrière le dos”, sets: 3, reps: “15 / bras”, rest: 45, done: false },
+{ name: “Face Pull corde à la poulie”, sets: 3, reps: “20”, rest: 60, done: false },
+{ name: “Zottman Curl (10-12kg)”, sets: 3, reps: “12”, rest: 75, done: false },
+],
+},
+Dimanche: {
+title: “Renforcement & Mobilité”,
+exercises: [
+{ name: “Fentes Bulgares pied sur banc (12-14kg)”, sets: 3, reps: “12-15 / jambe”, rest: 90, done: false },
+{ name: “Élévations latérales buste penché (6-8kg)”, sets: 4, reps: “15”, rest: 60, done: false },
+{ name: “SuperSet — Extensions lombaires Superman”, sets: 3, reps: “15”, rest: 0, done: false },
+{ name: “SuperSet — Élévations frontales haltères (8-10kg)”, sets: 3, reps: “12”, rest: 75, done: false },
+{ name: “Planche latérale”, sets: 3, reps: “45 sec / côté”, rest: 45, done: false },
+{ name: “Farmer’s Walk (24-30kg / main)”, sets: 4, reps: “30-40 sec”, rest: 60, done: false },
+],
+},
+};
+
+// ── Timer Component ──────────────────────────────────────────────────────────
+function Timer({ seconds: initialSeconds, onClose }) {
+const [seconds, setSeconds] = useState(initialSeconds);
+const [running, setRunning] = useState(true);
+const [custom, setCustom] = useState(initialSeconds);
+const intervalRef = useRef(null);
+
+useEffect(() => {
+if (running && seconds > 0) {
+intervalRef.current = setInterval(() => setSeconds((s) => s - 1), 1000);
+} else {
+clearInterval(intervalRef.current);
+}
+return () => clearInterval(intervalRef.current);
+}, [running, seconds]);
+
+const pct = Math.max(0, (seconds / initialSeconds) * 100);
+const mm = String(Math.floor(seconds / 60)).padStart(2, “0”);
+const ss = String(seconds % 60).padStart(2, “0”);
+const circumference = 2 * Math.PI * 54;
+const offset = circumference - (pct / 100) * circumference;
+
+return (
+<div style={{
+position: “fixed”, inset: 0, background: “rgba(0,0,0,0.85)”, backdropFilter: “blur(10px)”,
+display: “flex”, alignItems: “center”, justifyContent: “center”, zIndex: 100,
+}}>
+<div style={{
+background: “#0f1117”, border: “1px solid #2a2d3a”, borderRadius: 24,
+padding: “40px 48px”, display: “flex”, flexDirection: “column”, alignItems: “center”, gap: 28,
+minWidth: 320,
+}}>
+<div style={{ fontFamily: “‘Bebas Neue’, sans-serif”, color: “#e0ff4f”, fontSize: 13, letterSpacing: 4 }}>
+REPOS
+</div>
+
+```
+    <div style={{ position: "relative", width: 140, height: 140 }}>
+      <svg width="140" height="140" style={{ transform: "rotate(-90deg)" }}>
+        <circle cx="70" cy="70" r="54" fill="none" stroke="#1e2130" strokeWidth="8" />
+        <circle cx="70" cy="70" r="54" fill="none" stroke={seconds <= 5 ? "#ff4f4f" : "#e0ff4f"}
+          strokeWidth="8" strokeLinecap="round" strokeDasharray={circumference}
+          strokeDashoffset={offset} style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.3s" }} />
+      </svg>
+      <div style={{
+        position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+        fontFamily: "'Bebas Neue', sans-serif", fontSize: 42, color: seconds <= 5 ? "#ff4f4f" : "#fff",
+        letterSpacing: 2,
+      }}>
+        {mm}:{ss}
+      </div>
+    </div>
+
+    <div style={{ display: "flex", gap: 10 }}>
+      {[30, 60, 90, 120].map((t) => (
+        <button key={t} onClick={() => { setSeconds(t); setRunning(true); }}
+          style={{
+            background: seconds === t && running ? "#e0ff4f" : "#1e2130",
+            color: seconds === t && running ? "#0a0c10" : "#888",
+            border: "1px solid #2a2d3a", borderRadius: 8,
+            padding: "6px 12px", fontSize: 12, fontFamily: "'Bebas Neue', sans-serif",
+            letterSpacing: 1, cursor: "pointer",
+          }}>
+          {t}s
+        </button>
+      ))}
+    </div>
+
+    <div style={{ display: "flex", gap: 12 }}>
+      <button onClick={() => setRunning(!running)} style={{
+        background: "#1e2130", border: "1px solid #2a2d3a", borderRadius: 10,
+        color: "#fff", padding: "10px 24px", cursor: "pointer",
+        fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 2, fontSize: 14,
+      }}>
+        {running ? "⏸ PAUSE" : "▶ PLAY"}
+      </button>
+      <button onClick={() => { setSeconds(initialSeconds); setRunning(true); }} style={{
+        background: "#1e2130", border: "1px solid #2a2d3a", borderRadius: 10,
+        color: "#888", padding: "10px 20px", cursor: "pointer", fontSize: 18,
+      }}>↺</button>
+      <button onClick={onClose} style={{
+        background: "#2a1a1a", border: "1px solid #5a2020", borderRadius: 10,
+        color: "#ff4f4f", padding: "10px 20px", cursor: "pointer", fontSize: 16,
+      }}>✕</button>
+    </div>
+  </div>
+</div>
+```
+
+);
+}
+
+// ── Upload Screen ────────────────────────────────────────────────────────────
+function UploadScreen({ onProgramLoaded }) {
+const [dragging, setDragging] = useState(false);
+const [loading, setLoading] = useState(false);
+const [status, setStatus] = useState(””);
+const [pasteText, setPasteText] = useState(””);
+const [showPaste, setShowPaste] = useState(false);
+const fileRef = useRef();
+
+const analyzeWithClaude = async (content, type) => {
+setLoading(true);
+setStatus(“Analyse en cours avec Claude…”);
+try {
+const systemPrompt = `Tu es un assistant fitness. L'utilisateur t'envoie son programme sportif de la semaine. Extrait et retourne UNIQUEMENT un JSON valide (sans markdown, sans backticks) avec cette structure exacte : { "Lundi": { "title": "...", "exercises": [{ "name": "...", "sets": 3, "reps": "10", "rest": 60, "done": false }] }, "Mardi": { ... }, "Mercredi": { ... }, "Jeudi": { ... }, "Vendredi": { ... }, "Samedi": { ... }, "Dimanche": { ... } } Si un jour est repos ou non mentionné, mets { "title": "Repos", "exercises": [] }. Chaque exercice DOIT avoir : name (string), sets (number), reps (string), rest (number en secondes), done (false). Réponds UNIQUEMENT avec le JSON, rien d'autre.`;
+
+```
+  let messages;
+  if (type === "image") {
+    const { base64, mime } = content;
+    messages = [{
+      role: "user",
+      content: [
+        { type: "image", source: { type: "base64", media_type: mime, data: base64 } },
+        { type: "text", text: "Voici mon programme sportif. Extrait-le en JSON selon le format demandé." }
+      ]
+    }];
+  } else {
+    messages = [{ role: "user", content: `Voici mon programme :\n\n${content}` }];
+  }
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1000,
+      system: systemPrompt,
+      messages,
+    }),
+  });
+  const data = await res.json();
+  const text = data.content?.map(b => b.text || "").join("").trim();
+  const clean = text.replace(/```json|```/g, "").trim();
+  const program = JSON.parse(clean);
+  setStatus("Programme importé ✓");
+  setTimeout(() => onProgramLoaded(program), 600);
+} catch (e) {
+  setStatus("Erreur d'analyse. Réessaie ou colle ton programme en texte.");
+  setLoading(false);
+}
+```
+
+};
+
+const handleFile = async (file) => {
+if (!file) return;
+if (file.type.startsWith(“image/”)) {
+const reader = new FileReader();
+reader.onload = (e) => {
+const base64 = e.target.result.split(”,”)[1];
+analyzeWithClaude({ base64, mime: file.type }, “image”);
+};
+reader.readAsDataURL(file);
+} else {
+const text = await file.text();
+analyzeWithClaude(text, “text”);
+}
+};
+
+const useSample = () => onProgramLoaded(SAMPLE_PROGRAM);
+
+return (
+<div style={{
+minHeight: “100vh”, background: “#080a0f”, display: “flex”, flexDirection: “column”,
+alignItems: “center”, justifyContent: “center”, padding: 24, gap: 32,
+fontFamily: “‘DM Sans’, sans-serif”,
+}}>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+```
+  <div style={{ textAlign: "center" }}>
+    <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 52, color: "#e0ff4f", letterSpacing: 4, lineHeight: 1 }}>
+      WEEKPLAN
+    </div>
+    <div style={{ color: "#555", fontSize: 14, marginTop: 6, letterSpacing: 2 }}>
+      TON PROGRAMME · UNE SEMAINE
+    </div>
+  </div>
+
+  {!showPaste ? (
+    <div
+      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]); }}
+      onClick={() => fileRef.current.click()}
+      style={{
+        width: "100%", maxWidth: 480, border: `2px dashed ${dragging ? "#e0ff4f" : "#2a2d3a"}`,
+        borderRadius: 20, padding: "60px 40px", textAlign: "center", cursor: "pointer",
+        background: dragging ? "rgba(224,255,79,0.04)" : "#0f1117",
+        transition: "all 0.2s",
+      }}
+    >
+      <div style={{ fontSize: 48, marginBottom: 16 }}>📋</div>
+      <div style={{ color: "#ccc", fontSize: 16, fontWeight: 500 }}>
+        Dépose ton programme ici
+      </div>
+      <div style={{ color: "#444", fontSize: 13, marginTop: 8 }}>
+        Image, PDF, .txt — ou clique pour choisir
+      </div>
+      <input ref={fileRef} type="file" accept="image/*,.pdf,.txt" style={{ display: "none" }}
+        onChange={(e) => handleFile(e.target.files[0])} />
+    </div>
+  ) : (
+    <div style={{ width: "100%", maxWidth: 480, display: "flex", flexDirection: "column", gap: 12 }}>
+      <textarea
+        value={pasteText}
+        onChange={(e) => setPasteText(e.target.value)}
+        placeholder="Colle ton programme ici…&#10;&#10;Ex : Lundi - Squat 4x5, Développé couché 3x8&#10;Mardi - Repos&#10;..."
+        style={{
+          background: "#0f1117", border: "1px solid #2a2d3a", borderRadius: 16,
+          color: "#ddd", padding: 20, fontSize: 13, fontFamily: "'DM Sans', sans-serif",
+          resize: "vertical", minHeight: 180, outline: "none",
+        }}
+      />
+      <button onClick={() => analyzeWithClaude(pasteText, "text")} style={{
+        background: "#e0ff4f", color: "#0a0c10", border: "none", borderRadius: 12,
+        padding: "14px", fontFamily: "'Bebas Neue', sans-serif", fontSize: 16,
+        letterSpacing: 2, cursor: "pointer",
+      }}>
+        ANALYSER MON PROGRAMME
+      </button>
+    </div>
+  )}
+
+  {loading && (
+    <div style={{ color: "#e0ff4f", fontSize: 13, letterSpacing: 2, animation: "pulse 1s infinite" }}>
+      {status}
+    </div>
+  )}
+
+  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
+    <button onClick={() => setShowPaste(!showPaste)} style={{
+      background: "transparent", border: "1px solid #2a2d3a", borderRadius: 10,
+      color: "#666", padding: "10px 20px", cursor: "pointer", fontSize: 13,
+    }}>
+      {showPaste ? "← Upload fichier" : "✏️ Coller du texte"}
+    </button>
+    <button onClick={useSample} style={{
+      background: "transparent", border: "1px solid #2a2d3a", borderRadius: 10,
+      color: "#666", padding: "10px 20px", cursor: "pointer", fontSize: 13,
+    }}>
+      Voir un exemple
+    </button>
+  </div>
+
+  <style>{`@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }`}</style>
+</div>
+```
+
+);
+}
+
+// ── Main App ─────────────────────────────────────────────────────────────────
+export default function App() {
+const [program, setProgram] = useState(null);
+const [activeDay, setActiveDay] = useState(0);
+const [timer, setTimer] = useState(null);
+const [completedDays, setCompletedDays] = useState({});
+
+const days = program ? Object.keys(program) : DAYS_FR;
+
+const toggleExercise = (dayKey, idx) => {
+setProgram((prev) => {
+const updated = { …prev };
+const exs = […updated[dayKey].exercises];
+exs[idx] = { …exs[idx], done: !exs[idx].done };
+updated[dayKey] = { …updated[dayKey], exercises: exs };
+
+```
+  // check if all done
+  if (exs.every((e) => e.done)) {
+    setCompletedDays((c) => ({ ...c, [dayKey]: true }));
+  } else {
+    setCompletedDays((c) => ({ ...c, [dayKey]: false }));
+  }
+  return updated;
+});
+```
+
+};
+
+const resetDay = (dayKey) => {
+setProgram((prev) => ({
+…prev,
+[dayKey]: {
+…prev[dayKey],
+exercises: prev[dayKey].exercises.map((e) => ({ …e, done: false })),
+},
+}));
+setCompletedDays((c) => ({ …c, [dayKey]: false }));
+};
+
+if (!program) return <UploadScreen onProgramLoaded={setProgram} />;
+
+const dayKey = days[activeDay];
+const dayData = program[dayKey];
+const exercises = dayData?.exercises || [];
+const isRest = exercises.length === 0;
+const doneCount = exercises.filter((e) => e.done).length;
+const progress = exercises.length > 0 ? (doneCount / exercises.length) * 100 : 0;
+
+return (
+<div style={{
+minHeight: “100vh”, background: “#080a0f”, color: “#ddd”,
+fontFamily: “‘DM Sans’, sans-serif”, display: “flex”, flexDirection: “column”,
+}}>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+```
+  {/* Header */}
+  <div style={{
+    padding: "20px 24px 0", display: "flex", justifyContent: "space-between", alignItems: "center",
+  }}>
+    <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 28, color: "#e0ff4f", letterSpacing: 3 }}>
+      WEEKPLAN
+    </div>
+    <button onClick={() => setProgram(null)} style={{
+      background: "transparent", border: "1px solid #1e2130", borderRadius: 8,
+      color: "#444", padding: "6px 12px", cursor: "pointer", fontSize: 11, letterSpacing: 1,
+    }}>
+      ← UPLOAD
+    </button>
+  </div>
+
+  {/* Day tabs */}
+  <div style={{
+    display: "flex", gap: 6, padding: "20px 24px 0", overflowX: "auto",
+    scrollbarWidth: "none",
+  }}>
+    {days.map((d, i) => {
+      const dayEx = program[d]?.exercises || [];
+      const allDone = dayEx.length > 0 && dayEx.every((e) => e.done);
+      const isActive = i === activeDay;
+      return (
+        <button key={d} onClick={() => setActiveDay(i)} style={{
+          flex: "0 0 auto", padding: "10px 14px", borderRadius: 12,
+          border: isActive ? "none" : "1px solid #1e2130",
+          background: isActive ? "#e0ff4f" : allDone ? "#162010" : "#0f1117",
+          color: isActive ? "#0a0c10" : allDone ? "#6adf30" : "#666",
+          fontFamily: "'Bebas Neue', sans-serif", fontSize: 13, letterSpacing: 2,
+          cursor: "pointer", transition: "all 0.2s", position: "relative",
+        }}>
+          {DAY_SHORT[i]}
+          {allDone && <span style={{ marginLeft: 4, fontSize: 10 }}>✓</span>}
+        </button>
+      );
+    })}
+  </div>
+
+  {/* Day header */}
+  <div style={{ padding: "24px 24px 16px" }}>
+    <div style={{
+      fontFamily: "'Bebas Neue', sans-serif", fontSize: 32, color: "#fff",
+      letterSpacing: 2, lineHeight: 1,
+    }}>
+      {dayData?.title || dayKey}
+    </div>
+    {!isRest && (
+      <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ flex: 1, height: 4, background: "#1e2130", borderRadius: 2 }}>
+          <div style={{
+            width: `${progress}%`, height: "100%", background: "#e0ff4f",
+            borderRadius: 2, transition: "width 0.4s ease",
+          }} />
+        </div>
+        <div style={{ fontSize: 12, color: "#555", whiteSpace: "nowrap" }}>
+          {doneCount}/{exercises.length}
+        </div>
+        {doneCount > 0 && (
+          <button onClick={() => resetDay(dayKey)} style={{
+            background: "transparent", border: "none", color: "#333",
+            cursor: "pointer", fontSize: 11, padding: 0,
+          }}>↺ reset</button>
+        )}
+      </div>
+    )}
+  </div>
+
+  {/* Exercises */}
+  <div style={{ flex: 1, padding: "0 24px 100px", display: "flex", flexDirection: "column", gap: 10 }}>
+    {isRest ? (
+      <div style={{
+        flex: 1, display: "flex", flexDirection: "column", alignItems: "center",
+        justifyContent: "center", gap: 16, padding: "60px 0",
+      }}>
+        <div style={{ fontSize: 72 }}>🌙</div>
+        <div style={{ color: "#444", fontSize: 16, letterSpacing: 2 }}>JOUR DE REPOS</div>
+        <div style={{ color: "#333", fontSize: 13, textAlign: "center", maxWidth: 240 }}>
+          Récupération, hydratation et sommeil de qualité.
+        </div>
+      </div>
+    ) : (
+      exercises.map((ex, i) => (
+        <div key={i} onClick={() => toggleExercise(dayKey, i)} style={{
+          background: ex.done ? "#0e1a0a" : "#0f1117",
+          border: `1px solid ${ex.done ? "#2a4020" : "#1e2130"}`,
+          borderRadius: 14, padding: "16px 18px", cursor: "pointer",
+          display: "flex", alignItems: "center", gap: 16,
+          transition: "all 0.25s",
+        }}>
+          {/* Checkbox */}
+          <div style={{
+            width: 24, height: 24, borderRadius: 7, flexShrink: 0,
+            border: `2px solid ${ex.done ? "#6adf30" : "#2a2d3a"}`,
+            background: ex.done ? "#6adf30" : "transparent",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            transition: "all 0.2s",
+          }}>
+            {ex.done && <span style={{ color: "#0a0c10", fontSize: 13, fontWeight: 700 }}>✓</span>}
+          </div>
+
+          {/* Info */}
+          <div style={{ flex: 1 }}>
+            <div style={{
+              fontSize: 15, fontWeight: 500,
+              color: ex.done ? "#4a8a30" : "#ddd",
+              textDecoration: ex.done ? "line-through" : "none",
+            }}>
+              {ex.name}
+            </div>
+            <div style={{ fontSize: 12, color: "#555", marginTop: 3 }}>
+              {ex.sets} séries · {ex.reps} reps
+            </div>
+          </div>
+
+          {/* Rest button */}
+          {ex.rest > 0 && (
+            <button
+              onClick={(e) => { e.stopPropagation(); setTimer(ex.rest); }}
+              style={{
+                background: "#1a1d2a", border: "1px solid #2a2d3a", borderRadius: 9,
+                color: "#888", padding: "6px 12px", cursor: "pointer",
+                fontSize: 11, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 1,
+                flexShrink: 0,
+              }}
+            >
+              ⏱ {ex.rest}s
+            </button>
+          )}
+        </div>
+      ))
+    )}
+  </div>
+
+  {/* Bottom bar */}
+  {!isRest && exercises.length > 0 && (
+    <div style={{
+      position: "fixed", bottom: 0, left: 0, right: 0,
+      background: "linear-gradient(to top, #080a0f 60%, transparent)",
+      padding: "20px 24px 32px",
+    }}>
+      {progress === 100 ? (
+        <div style={{
+          background: "#162010", border: "1px solid #2a4020", borderRadius: 16,
+          padding: "16px", textAlign: "center",
+          fontFamily: "'Bebas Neue', sans-serif", fontSize: 18, color: "#6adf30", letterSpacing: 3,
+        }}>
+          🎉 SÉANCE TERMINÉE !
+        </div>
+      ) : (
+        <button onClick={() => setTimer(60)} style={{
+          width: "100%", background: "#e0ff4f", border: "none", borderRadius: 16,
+          padding: 16, fontFamily: "'Bebas Neue', sans-serif", fontSize: 16,
+          letterSpacing: 3, color: "#0a0c10", cursor: "pointer",
+        }}>
+          ⏱ MINUTEUR DE REPOS
+        </button>
+      )}
+    </div>
+  )}
+
+  {timer !== null && <Timer seconds={timer} onClose={() => setTimer(null)} />}
+</div>
+```
+
+);
+}
